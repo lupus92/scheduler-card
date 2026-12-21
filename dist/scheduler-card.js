@@ -1410,13 +1410,6 @@ var se,ae;class oe extends y{constructor(){super(...arguments),this.renderOption
         <div class="input">
           ${this.label?q`<span class="label">${this.label}</span>`:V}
           ${this.large?V:this._renderTimeMode()}
-          ${this.large||this.mode==be.Fixed?V:q`
-                  <ha-icon-button
-                    .path=${this.negative?"M19,13H5V11H19V13Z":"M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"}
-                    @click=${this._toggleSign}
-                    ?disabled=${this.disabled}
-                  ></ha-icon-button>
-                `}
           <div class="hours">
             ${this.large?q`
                     <ha-button
@@ -1441,7 +1434,7 @@ var se,ae;class oe extends y{constructor(){super(...arguments),this.renderOption
               max=${this.mode==be.Fixed?this.useAmPm?12:23:4}
               min="0"
               .disabled=${this.disabled}
-              .validityTransform=${(e,t)=>{const i=null!==e.match(/^[1|2]?[0-9]$/);return{valid:i,customError:!i}}}
+              .validityTransform=${(e,t)=>{const i=null!==e.match(this.mode==be.Fixed?/^[1|2]?[0-9]$/:/^[+-]?[1|2]?[0-9]$/);return{valid:i,customError:!i}}}
             >
             </ha-input>
             ${this.large?q`
@@ -1559,7 +1552,7 @@ var se,ae;class oe extends y{constructor(){super(...arguments),this.renderOption
           <ha-dropdown-item value="AM">AM</ha-dropdown-item>
           <ha-dropdown-item value="PM">PM</ha-dropdown-item>
         </ha-select>
-      `:V}_convertTimeMode(e){const t=this.hass.states["sun.sun"].attributes.next_rising,i=this.hass.states["sun.sun"].attributes.next_setting;if(e&&e!=be.Fixed||this.mode==be.Fixed){const s=Ha({hours:this.hours,minutes:this.minutes},t),a=Ha({hours:this.hours,minutes:this.minutes},i),o=60*s.hours+s.minutes,n=60*a.hours+a.minutes,r=e||(Math.abs(o)<=Math.abs(n)?be.Sunrise:be.Sunset),d=r==be.Sunrise?s:a;return{mode:r,hours:d.hours,minutes:d.minutes}}{let e=this.mode==be.Sunrise?Ce(t):Ce(i);return e=Oe(e,{hours:this.hours,minutes:this.minutes}),{mode:be.Fixed,hours:e.hours,minutes:e.minutes}}}_toggleSign(){this.negative=!this.negative,this._applySign(),this._valueChanged()}_applySign(){const e=this.negative?-1:1;this.hours=e*Math.abs(this.hours),this.minutes=e*Math.abs(this.minutes)}_hoursChanged(e){const t=e.target;let i=Number(t.value);if(this.mode!=be.Fixed)/^[+-]/.test(t.value)&&(this.negative=t.value.startsWith("-")),this.hours=Math.abs(i),t.value=String(this.hours),this._applySign();else{if(this.useAmPm){const e=Ne(this.hours).am_pm;i=Pe(i,e)}this.hours=i}this._valueChanged()}_minutesChanged(e){const t=Number(e.target.value);this.minutes=t,this.mode!=be.Fixed&&this._applySign(),this._valueChanged()}_amPmChanged(e){const t=e.detail.value;if(Ne(this.hours).am_pm==t)return;const i=Ne(this.hours).hours;this.hours=Pe(i,"AM"==t?Le.AM:Le.PM),this._valueChanged()}_addTimeOffset(e){let t={mode:this.mode,hours:this.hours,minutes:this.minutes};t=Oe(t,e),e.minutes&&(t=ze(t,this.stepSize)),this.mode!=be.Fixed&&(t=Ba(t)),this.hours=t.hours,this.minutes=t.minutes,(t.hours||t.minutes)&&(this.negative=t.hours<0||t.minutes<0),this._valueChanged()}_valueChanged(){const e={mode:this.mode,hours:this.hours,minutes:this.minutes};Vs(this,"value-changed",{value:e})}_onFocus(e){e.currentTarget.select()}formatHours(){if(this.mode!=be.Fixed||this.large){const e=this.useAmPm&&this.mode==be.Fixed?Ne(this.hours).hours:this.hours;return Math.abs(e).toFixed()}return(this.useAmPm?Ne(this.hours).hours:this.hours).toFixed()}formatMinutes(){return Math.abs(this.minutes).toString().padStart(2,"0")}};Wa.styles=r`
+      `:V}_convertTimeMode(e){const t=this.hass.states["sun.sun"].attributes.next_rising,i=this.hass.states["sun.sun"].attributes.next_setting;if(e&&e!=be.Fixed||this.mode==be.Fixed){const s=Ha({hours:this.hours,minutes:this.minutes},t),a=Ha({hours:this.hours,minutes:this.minutes},i),o=60*s.hours+s.minutes,n=60*a.hours+a.minutes,r=e||(Math.abs(o)<=Math.abs(n)?be.Sunrise:be.Sunset),d=r==be.Sunrise?s:a;return{mode:r,hours:d.hours,minutes:d.minutes}}{let e=this.mode==be.Sunrise?Ce(t):Ce(i);return e=Oe(e,{hours:this.hours,minutes:this.minutes}),{mode:be.Fixed,hours:e.hours,minutes:e.minutes}}}_toggleSign(){this.negative=!this.negative,this._applySign(),this._valueChanged()}_applySign(){const e=this.negative?-1:1;this.hours=e*Math.abs(this.hours),this.minutes=e*Math.abs(this.minutes)}_hoursChanged(e){const t=e.target;let i=Number(t.value);if(this.mode!=be.Fixed)this.large&&!/^[+-]/.test(t.value)||(this.negative=t.value.startsWith("-")),this.hours=Math.abs(i),this._applySign(),t.value=String(this.formatHours());else{if(this.useAmPm){const e=Ne(this.hours).am_pm;i=Pe(i,e)}this.hours=i}this._valueChanged()}_minutesChanged(e){const t=Number(e.target.value);this.minutes=t,this.mode!=be.Fixed&&this._applySign(),this._valueChanged()}_amPmChanged(e){const t=e.detail.value;if(Ne(this.hours).am_pm==t)return;const i=Ne(this.hours).hours;this.hours=Pe(i,"AM"==t?Le.AM:Le.PM),this._valueChanged()}_addTimeOffset(e){let t={mode:this.mode,hours:this.hours,minutes:this.minutes};t=Oe(t,e),e.minutes&&(t=ze(t,this.stepSize)),this.mode!=be.Fixed&&(t=Ba(t)),this.hours=t.hours,this.minutes=t.minutes,(t.hours||t.minutes)&&(this.negative=t.hours<0||t.minutes<0),this._valueChanged()}_valueChanged(){const e={mode:this.mode,hours:this.hours,minutes:this.minutes};Vs(this,"value-changed",{value:e})}_onFocus(e){e.currentTarget.select()}formatHours(){const e=this.useAmPm&&this.mode==be.Fixed?Ne(this.hours).hours:this.hours;return this.large?Math.abs(e).toFixed():this.mode==be.Fixed?e.toFixed():(this.negative?"-":"+")+Math.abs(e).toFixed()}formatMinutes(){return Math.abs(this.minutes).toString().padStart(2,"0")}};Wa.styles=r`
     :host {
       display: flex;
       flex-direction: row;

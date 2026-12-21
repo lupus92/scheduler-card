@@ -1,4 +1,4 @@
-import { mdiClockOutline, mdiMinus, mdiPlus, mdiWeatherSunsetDown, mdiWeatherSunsetUp } from '@mdi/js';
+import { mdiClockOutline, mdiWeatherSunsetDown, mdiWeatherSunsetUp } from '@mdi/js';
 import { css, html, LitElement, nothing, TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators';
 import { computeTimeOffset } from '../data/time/compute_time_offset';
@@ -53,7 +53,7 @@ export class SchedulerTimePicker extends LitElement {
 
   protected render(): TemplateResult {
     const _validateHourInput = (value: any, _nativeValidity: any) => {
-      const valid = value.match(/^[1|2]?[0-9]$/) !== null;
+      const valid = value.match(this.mode == TimeMode.Fixed ? /^[1|2]?[0-9]$/ : /^[+-]?[1|2]?[0-9]$/) !== null;
 
       return {
         valid: valid,
@@ -75,17 +75,6 @@ export class SchedulerTimePicker extends LitElement {
         <div class="input">
           ${this.label ? html`<span class="label">${this.label}</span>` : nothing}
           ${this.large ? nothing : this._renderTimeMode()}
-          ${
-            !this.large && this.mode != TimeMode.Fixed
-              ? html`
-                  <ha-icon-button
-                    .path=${this.negative ? mdiMinus : mdiPlus}
-                    @click=${this._toggleSign}
-                    ?disabled=${this.disabled}
-                  ></ha-icon-button>
-                `
-              : nothing
-          }
           <div class="hours">
             ${
               this.large
@@ -405,10 +394,11 @@ export class SchedulerTimePicker extends LitElement {
     const input = ev.target as HTMLInputElement;
     let value = Number(input.value);
     if (this.mode != TimeMode.Fixed) {
-      if (/^[+-]/.test(input.value)) this.negative = input.value.startsWith('-');
+      // the compact picker shows the sign inside the field, so no sign means positive there
+      if (!this.large || /^[+-]/.test(input.value)) this.negative = input.value.startsWith('-');
       this.hours = Math.abs(value);
-      input.value = String(this.hours);
       this._applySign();
+      input.value = String(this.formatHours());
     } else {
       if (this.useAmPm) {
         const amPm = convertTo12Hour(this.hours).am_pm;
@@ -464,11 +454,10 @@ export class SchedulerTimePicker extends LitElement {
   }
 
   private formatHours() {
-    if (this.mode != TimeMode.Fixed || this.large) {
-      const hours = this.useAmPm && this.mode == TimeMode.Fixed ? convertTo12Hour(this.hours).hours : this.hours;
-      return Math.abs(hours).toFixed();
-    }
-    return (this.useAmPm ? convertTo12Hour(this.hours).hours : this.hours).toFixed();
+    const hours = this.useAmPm && this.mode == TimeMode.Fixed ? convertTo12Hour(this.hours).hours : this.hours;
+    if (this.large) return Math.abs(hours).toFixed();
+    if (this.mode == TimeMode.Fixed) return hours.toFixed();
+    return (this.negative ? '-' : '+') + Math.abs(hours).toFixed();
   }
 
   private formatMinutes() {
