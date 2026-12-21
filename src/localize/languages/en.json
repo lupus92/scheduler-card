@@ -121,7 +121,9 @@
       "common": {
         "title": "Scheduler",
         "new_schedule": "New schedule",
-        "default_name": "Schedule #{id}"
+        "default_name": "Schedule #{id}",
+        "duplicate": "Duplicate",
+        "copy": "copy"
       },
       "overview": {
         "no_entries": "There are no items to show",

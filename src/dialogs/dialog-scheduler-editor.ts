@@ -1,5 +1,5 @@
 import { mdiArrowLeft, mdiClose, mdiCogOutline } from '@mdi/js';
-import { LitElement, PropertyValues, html } from 'lit';
+import { LitElement, PropertyValues, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators';
 import { CardConfig, EditorMode, Schedule, ScheduleEntry } from '../types';
 import { EditorDialogStyles } from '../card.styles';
@@ -169,6 +169,15 @@ export class DialogSchedulerEditor extends LitElement {
           >
             ${hassLocalize('ui.common.delete', this.hass)}
           </ha-button>
+          ${
+            this.schedule.entity_id
+              ? html`
+                  <ha-button appearance="plain" @click=${this._handleDuplicateClick}>
+                    ${localize('ui.panel.common.duplicate', this.hass)}
+                  </ha-button>
+                `
+              : nothing
+          }
           <ha-button appearance="plain" @click=${this._handleSaveClick}>
             ${hassLocalize('ui.common.save', this.hass)}
           </ha-button>
@@ -249,6 +258,17 @@ export class DialogSchedulerEditor extends LitElement {
           this.closeDialog();
         });
     }
+  }
+
+  // turns the open editor into an unsaved copy, nothing is stored until the user saves it
+  private _handleDuplicateClick() {
+    const { schedule_id, entity_id, name, ...schedule } = this.schedule;
+    this.schedule = <Schedule>{
+      ...schedule,
+      name: name ? `${name} (${localize('ui.panel.common.copy', this.hass)})` : name,
+    };
+    this._params = { ...this._params!, schedule: this.schedule, editItem: undefined };
+    this._panel = 'main';
   }
 
   private async _handleDeleteClick(ev: Event) {

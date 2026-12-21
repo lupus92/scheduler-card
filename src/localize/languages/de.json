@@ -121,7 +121,9 @@
       "common": {
         "title": "Zeitplaner",
         "new_schedule": "Neuer Zeitplan",
-        "default_name": "Zeitplan #{id}"
+        "default_name": "Zeitplan #{id}",
+        "duplicate": "Duplizieren",
+        "copy": "Kopie"
       },
       "overview": {
         "no_entries": "Es gibt keine Einträge, die angezeigt werden können",
