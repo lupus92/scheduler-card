@@ -398,7 +398,9 @@ export class SchedulerTimePicker extends LitElement {
 
   private _hoursChanged(ev: InputEvent) {
     const input = ev.target as HTMLInputElement;
-    let { value, sign } = parseInput(input.value);
+    const parsed = parseInput(input.value);
+    const { sign } = parsed;
+    let { value } = parsed;
     if (this.mode != TimeMode.Fixed) {
       // the compact picker shows the sign inside the field, so no sign means positive there
       if (!this.large || sign) this.negative = sign == '-';
