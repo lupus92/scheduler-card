@@ -20,6 +20,12 @@ const limitOffset = <T extends Time | { hours: number; minutes: number }>(time: 
   return time;
 };
 
+// mobile keyboards can produce other dash characters than '-' or put the sign behind the number
+const parseInput = (input: string) => ({
+  value: Number(input.replace(/[^0-9]/g, '')),
+  sign: /[-‒–—−﹣－]/.test(input) ? '-' : input.includes('+') ? '+' : '',
+});
+
 @customElement('scheduler-time-picker')
 export class SchedulerTimePicker extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -392,11 +398,11 @@ export class SchedulerTimePicker extends LitElement {
 
   private _hoursChanged(ev: InputEvent) {
     const input = ev.target as HTMLInputElement;
-    let value = Number(input.value);
+    let { value, sign } = parseInput(input.value);
     if (this.mode != TimeMode.Fixed) {
       // the compact picker shows the sign inside the field, so no sign means positive there
-      if (!this.large || /^[+-]/.test(input.value)) this.negative = input.value.startsWith('-');
-      this.hours = Math.abs(value);
+      if (!this.large || sign) this.negative = sign == '-';
+      this.hours = value;
       this._applySign();
       input.value = String(this.formatHours());
     } else {
@@ -410,7 +416,7 @@ export class SchedulerTimePicker extends LitElement {
   }
 
   private _minutesChanged(ev: InputEvent) {
-    const value = Number((ev.target as HTMLInputElement).value);
+    const { value } = parseInput((ev.target as HTMLInputElement).value);
     this.minutes = value;
     if (this.mode != TimeMode.Fixed) this._applySign();
     this._valueChanged();
