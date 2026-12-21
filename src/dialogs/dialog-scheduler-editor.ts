@@ -187,6 +187,7 @@ export class DialogSchedulerEditor extends LitElement {
   }
 
   _updateSchedule(ev: CustomEvent) {
+    if (!ev.detail) return; // native change events of inputs bubble up to here
     const changedProps = Object.keys(ev.detail);
     if (changedProps.includes('schedule')) {
       const schedule = ev.detail.schedule;
