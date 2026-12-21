@@ -1,6 +1,7 @@
 import { mdiClockOutline, mdiWeatherSunsetDown, mdiWeatherSunsetUp } from '@mdi/js';
 import { css, html, LitElement, nothing, TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators';
+import { live } from 'lit/directives/live';
 import { computeTimeOffset } from '../data/time/compute_time_offset';
 import { parseTimeString } from '../data/time/parse_time_string';
 import { Time, TimeMode } from '../types';
@@ -30,7 +31,10 @@ const parseInput = (input: string) => ({
 export class SchedulerTimePicker extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
 
+  private _time?: string;
+
   set time(value: string) {
+    this._time = value;
     const time = parseTimeString(value);
     // a zero offset has no sign of its own, keep the one chosen by the user
     if (time.hours || time.minutes || time.mode != this.mode) this.negative = time.hours < 0 || time.minutes < 0;
@@ -98,7 +102,7 @@ export class SchedulerTimePicker extends LitElement {
             <ha-input
               id="hour"
               inputmode="numeric"
-              .value=${this.formatHours()}
+              .value=${live(this.formatHours())}
               label=""
               name="hours"
               @change=${this._hoursChanged}
@@ -144,7 +148,7 @@ export class SchedulerTimePicker extends LitElement {
             <ha-input
               id="min"
               inputmode="numeric"
-              .value=${this.formatMinutes()}
+              .value=${live(this.formatMinutes())}
               label=""
               @change=${this._minutesChanged}
               @focusin=${this._onFocus}
@@ -454,6 +458,10 @@ export class SchedulerTimePicker extends LitElement {
     };
     fireEvent(this, 'value-changed', {
       value,
+    });
+    // the parent may limit the value; if that yields the previous one, it does not set `time` again
+    setTimeout(() => {
+      if (this._time !== undefined) this.time = this._time;
     });
   }
 
