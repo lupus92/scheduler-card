@@ -1,7 +1,6 @@
 import { mdiClockOutline, mdiWeatherSunsetDown, mdiWeatherSunsetUp } from '@mdi/js';
 import { css, html, LitElement, nothing, TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators';
-import { live } from 'lit/directives/live.js';
 import { computeTimeOffset } from '../data/time/compute_time_offset';
 import { parseTimeString } from '../data/time/parse_time_string';
 import { Time, TimeMode } from '../types';
@@ -21,23 +20,12 @@ const limitOffset = <T extends Time | { hours: number; minutes: number }>(time: 
   return time;
 };
 
-// mobile keyboards can produce other dash characters than '-' or put the sign behind the number
-const parseInput = (input: string) => ({
-  value: Number(input.replace(/[^0-9]/g, '')),
-  sign: /[-‒–—−﹣－]/.test(input) ? '-' : input.includes('+') ? '+' : '',
-});
-
 @customElement('scheduler-time-picker')
 export class SchedulerTimePicker extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
 
-  private _time?: string;
-
   set time(value: string) {
-    this._time = value;
     const time = parseTimeString(value);
-    // a zero offset has no sign of its own, keep the one chosen by the user
-    if (time.hours || time.minutes || time.mode != this.mode) this.negative = time.hours < 0 || time.minutes < 0;
     this.mode = time.mode;
     this.hours = time.hours;
     this.minutes = time.minutes;
@@ -46,7 +34,6 @@ export class SchedulerTimePicker extends LitElement {
   @state() hours: number = 0;
   @state() minutes: number = 0;
   @state() mode: TimeMode = TimeMode.Fixed;
-  @state() negative: boolean = false;
 
   @property({ type: Boolean }) autoValidate = true;
   @property({ type: Boolean }) public required = true;
@@ -63,7 +50,7 @@ export class SchedulerTimePicker extends LitElement {
 
   protected render(): TemplateResult {
     const _validateHourInput = (value: any, _nativeValidity: any) => {
-      const valid = value.match(this.mode == TimeMode.Fixed ? /^[1|2]?[0-9]$/ : /^[+-]?[1|2]?[0-9]$/) !== null;
+      const valid = value.match(/^[1|2]?[0-9]$/) !== null;
 
       return {
         valid: valid,
@@ -102,7 +89,7 @@ export class SchedulerTimePicker extends LitElement {
             <ha-input
               id="hour"
               inputmode="numeric"
-              .value=${live(this.formatHours())}
+              .value=${this.formatHours()}
               label=""
               name="hours"
               @change=${this._hoursChanged}
@@ -111,7 +98,7 @@ export class SchedulerTimePicker extends LitElement {
               .autoValidate=${this.autoValidate}
               maxlength="2"
               max=${this.mode == TimeMode.Fixed ? (this.useAmPm ? 12 : 23) : MAX_OFFFSET_HOURS}
-              min="0"
+              min=${this.mode != TimeMode.Fixed && !this.large ? -MAX_OFFFSET_HOURS : 0}
               .disabled=${this.disabled}
               .validityTransform=${_validateHourInput}
             >
@@ -148,7 +135,7 @@ export class SchedulerTimePicker extends LitElement {
             <ha-input
               id="min"
               inputmode="numeric"
-              .value=${live(this.formatMinutes())}
+              .value=${this.formatMinutes()}
               label=""
               @change=${this._minutesChanged}
               @focusin=${this._onFocus}
@@ -192,7 +179,6 @@ export class SchedulerTimePicker extends LitElement {
         this.mode = newTime.mode;
         this.hours = newTime.hours;
         this.minutes = newTime.minutes;
-        this.negative = newTime.hours < 0 || newTime.minutes < 0;
         this._valueChanged();
       };
 
@@ -247,7 +233,6 @@ export class SchedulerTimePicker extends LitElement {
         this.hours = newTime.hours;
         this.minutes = newTime.minutes;
         this.mode = newMode;
-        this.negative = newTime.hours < 0 || newTime.minutes < 0;
         this._valueChanged();
       };
 
@@ -287,6 +272,12 @@ export class SchedulerTimePicker extends LitElement {
         this._valueChanged();
       };
 
+      const _toggleBeforeAfterClick = () => {
+        if (this.hours != 0) this.hours = -this.hours;
+        else this.minutes = -this.minutes;
+        this._valueChanged();
+      };
+
       const _toggleSunriseSunsetClick = () => {
         this.mode = this.mode == TimeMode.Sunrise ? TimeMode.Sunset : TimeMode.Sunrise;
         this._valueChanged();
@@ -306,10 +297,10 @@ export class SchedulerTimePicker extends LitElement {
           ${
             this.mode != TimeMode.Fixed
               ? html`
-                  <ha-button appearance="plain" size="large" @click=${this._toggleSign}>
+                  <ha-button appearance="plain" size="large" @click=${_toggleBeforeAfterClick}>
                     <span class="large">
                       ${
-                        this.negative
+                        this.hours < 0 || this.minutes < 0
                           ? this.hass
                               .localize('ui.panel.config.automation.editor.conditions.type.sun.before')
                               .trim()
@@ -388,43 +379,19 @@ export class SchedulerTimePicker extends LitElement {
     }
   }
 
-  private _toggleSign() {
-    this.negative = !this.negative;
-    this._applySign();
-    this._valueChanged();
-  }
-
-  private _applySign() {
-    const sign = this.negative ? -1 : 1;
-    this.hours = sign * Math.abs(this.hours);
-    this.minutes = sign * Math.abs(this.minutes);
-  }
-
   private _hoursChanged(ev: InputEvent) {
-    const input = ev.target as HTMLInputElement;
-    const parsed = parseInput(input.value);
-    const { sign } = parsed;
-    let { value } = parsed;
-    if (this.mode != TimeMode.Fixed) {
-      // the compact picker shows the sign inside the field, so no sign means positive there
-      if (!this.large || sign) this.negative = sign == '-';
-      this.hours = value;
-      this._applySign();
-      input.value = String(this.formatHours());
-    } else {
-      if (this.useAmPm) {
-        const amPm = convertTo12Hour(this.hours).am_pm;
-        value = convertTo24Hour(value, amPm);
-      }
-      this.hours = value;
+    let value = Number((ev.target as HTMLInputElement).value);
+    if (this.useAmPm) {
+      const amPm = convertTo12Hour(this.hours).am_pm;
+      value = convertTo24Hour(value, amPm);
     }
+    this.hours = value;
     this._valueChanged();
   }
 
   private _minutesChanged(ev: InputEvent) {
-    const { value } = parseInput((ev.target as HTMLInputElement).value);
+    const value = Number((ev.target as HTMLInputElement).value);
     this.minutes = value;
-    if (this.mode != TimeMode.Fixed) this._applySign();
     this._valueChanged();
   }
 
@@ -446,7 +413,6 @@ export class SchedulerTimePicker extends LitElement {
 
     this.hours = time.hours;
     this.minutes = time.minutes;
-    if (time.hours || time.minutes) this.negative = time.hours < 0 || time.minutes < 0;
     this._valueChanged();
   }
 
@@ -459,10 +425,6 @@ export class SchedulerTimePicker extends LitElement {
     fireEvent(this, 'value-changed', {
       value,
     });
-    // the parent may limit the value; if that yields the previous one, it does not set `time` again
-    setTimeout(() => {
-      if (this._time !== undefined) this.time = this._time;
-    });
   }
 
   private _onFocus(ev: FocusEvent) {
@@ -470,10 +432,12 @@ export class SchedulerTimePicker extends LitElement {
   }
 
   private formatHours() {
+    const isNegative = this.hours < 0 || this.minutes < 0;
     const hours = this.useAmPm && this.mode == TimeMode.Fixed ? convertTo12Hour(this.hours).hours : this.hours;
-    if (this.large) return Math.abs(hours).toFixed();
-    if (this.mode == TimeMode.Fixed) return hours.toFixed();
-    return (this.negative ? '-' : '+') + Math.abs(hours).toFixed();
+    if (isNegative && !this.large) return '-' + Math.abs(hours).toFixed();
+    else if (this.mode != TimeMode.Fixed && !this.large) return '+' + Math.abs(hours).toFixed();
+    else if (this.large) return Math.abs(hours);
+    else return hours.toFixed();
   }
 
   private formatMinutes() {
