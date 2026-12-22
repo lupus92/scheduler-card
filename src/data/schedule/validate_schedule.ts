@@ -16,14 +16,15 @@ export enum ValidationError {
 }
 
 const validateTimebar = (slots: Timeslot[], hass: HomeAssistant) => {
+  //timeslots that are empty today take up no time, so they cannot overlap
   const res = slots.every((e, i) => {
-    const stopTime =
-      e.stop === undefined ? computeTimestamp(e.start, hass) : computeTimestamp(e.stop!, hass) || 24 * 3600;
-    const startTime = isEmptyToday(e, hass) ? stopTime : computeTimestamp(e.start, hass);
+    if (isEmptyToday(e, hass)) return true;
+    const startTime = computeTimestamp(e.start, hass);
+    const stopTime = e.stop === undefined ? startTime : computeTimestamp(e.stop!, hass) || 24 * 3600;
     if (startTime > stopTime) return false;
     return slots.every((s, j) => {
-      if (j <= i) return true;
-      const start = isEmptyToday(s, hass) ? computeTimestamp(s.stop!, hass) : computeTimestamp(s.start, hass);
+      if (j <= i || isEmptyToday(s, hass)) return true;
+      const start = computeTimestamp(s.start, hass);
       return start >= stopTime;
     });
   });
