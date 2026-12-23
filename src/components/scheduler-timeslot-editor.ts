@@ -225,7 +225,7 @@ export class SchedulerTimeslotEditor extends LitElement {
     let ts_max =
       (computeTimestamp(this.schedule!.slots[slotIdx + 1].stop || this.schedule!.slots[slotIdx + 1].start, this.hass) ||
         SEC_PER_DAY) - stepSec;
-    if (this.schedule!.slots[slotIdx + 1].stop === undefined) {
+    if (this.schedule!.slots[slotIdx + 1].stop === undefined && this.schedule!.slots[slotIdx + 2]) {
       ts_max =
         (computeTimestamp(
           this.schedule!.slots[slotIdx + 2].stop || this.schedule!.slots[slotIdx + 2].start,
