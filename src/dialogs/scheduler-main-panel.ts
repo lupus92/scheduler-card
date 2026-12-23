@@ -32,6 +32,7 @@ import { useAmPm } from '../lib/use_am_pm';
 import { capitalizeFirstLetter } from '../lib/capitalize_first_letter';
 import { hassLocalize } from '../localize/hassLocalize';
 import { isDefined } from '../lib/is_defined';
+import { deepCompare } from '../lib/deep_compare';
 import { moveTimeslot } from '../data/schedule/move_timeslot';
 import { computeEntityDisplay } from '../data/format/compute_entity_display';
 import { DEFAULT_TIME_STEP } from '../const';
@@ -408,7 +409,16 @@ export class SchedulerMainPanel extends LitElement {
           entity_id: entity,
         },
       };
-      this._updateSlot({ [key]: [action] }, idx);
+      let update: Partial<Timeslot> = { [key]: [action] };
+      // alternative actions that followed the entity of the action move along with it
+      const elseActions = slotActions(slot, 'else_actions');
+      if (
+        key == 'actions' &&
+        elseActions.length &&
+        deepCompare(elseActions[0].target?.entity_id, slot.actions[0].target?.entity_id)
+      )
+        update = { ...update, else_actions: [{ ...elseActions[0], target: { entity_id: entity } }] };
+      this._updateSlot(update, idx);
     });
   }
 
