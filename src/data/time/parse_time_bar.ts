@@ -5,6 +5,16 @@ import { computeTimestamp } from './compute_timestamp';
 import { parseTimeString } from './parse_time_string';
 import { timeToString } from './time_to_string';
 
+//a timeslot mixing fixed and sun times (e.g. 06:00:00 - sunrise+00:30:00) can end before it starts on some days
+export const isEmptyToday = (slot: Timeslot, hass: HomeAssistant) => {
+  if (slot.stop === undefined) return false;
+  if (parseTimeString(slot.start).mode == parseTimeString(slot.stop).mode) return false;
+  const stop = computeTimestamp(slot.stop, hass);
+  return stop != 0 && computeTimestamp(slot.start, hass) > stop;
+};
+
+const effectiveStart = (slot: Timeslot, hass: HomeAssistant) => (isEmptyToday(slot, hass) ? slot.stop! : slot.start);
+
 export const parseTimeBar = (schedule: Schedule, hass: HomeAssistant): Schedule => {
   const processSlots = (slots: Timeslot[]): Timeslot[] => {
     //correct timeslots which are outside of 00:00:00 - 23:59:00 window
@@ -15,6 +25,7 @@ export const parseTimeBar = (schedule: Schedule, hass: HomeAssistant): Schedule 
     }));
 
     slots = slots.map((slot) => {
+      if (isEmptyToday(slot, hass)) return slot;
       //correct timeslots who have their start and stop point flipped
       if (slot.stop && computeTimestamp(slot.start, hass) > computeTimestamp(slot.stop, hass)) {
         if (computeTimestamp(slot.stop, hass) == 0)
@@ -34,8 +45,10 @@ export const parseTimeBar = (schedule: Schedule, hass: HomeAssistant): Schedule 
     });
 
     slots.sort((a, b) => {
-      if (computeTimestamp(a.start, hass) > computeTimestamp(b.start, hass)) return 1;
-      else if (computeTimestamp(a.start, hass) < computeTimestamp(b.start, hass)) return -1;
+      const startA = computeTimestamp(effectiveStart(a, hass), hass);
+      const startB = computeTimestamp(effectiveStart(b, hass), hass);
+      if (startA > startB) return 1;
+      else if (startA < startB) return -1;
       else return computeTimestamp(a.stop || a.start, hass) > computeTimestamp(b.stop || b.start, hass) ? 1 : -1;
     });
 
@@ -45,19 +58,22 @@ export const parseTimeBar = (schedule: Schedule, hass: HomeAssistant): Schedule 
     //insert empty timeslots where needed
     for (let i = 0; i < len; i++) {
       const slot = slots[i];
-      if (computeTimestamp(slot.start, hass) > computeTimestamp(startTime, hass)) {
+      const slotStart = effectiveStart(slot, hass);
+      if (computeTimestamp(slotStart, hass) > computeTimestamp(startTime, hass)) {
         slots.splice(
           i,
           0,
           Object.assign({ ...slot }, <Timeslot>{
             start: startTime,
-            stop: slot.start,
+            stop: slotStart,
             actions: [],
             conditions: slot.conditions,
           })
         );
         len++;
         i++;
+      } else if (isEmptyToday(slot, hass)) {
+        if (computeTimestamp(slotStart, hass) < computeTimestamp(startTime, hass)) continue;
       } else if (computeTimestamp(slot.start, hass) < computeTimestamp(startTime, hass)) {
         //move timeslot if it is overlapping with previous
         slots = Object.assign(slots, { [i]: { ...slot, start: startTime } });

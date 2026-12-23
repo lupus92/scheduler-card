@@ -5,6 +5,7 @@ import { addTimeOffset } from '../time/add_time_offset';
 import { computeTimestamp } from '../time/compute_timestamp';
 import { parseTimeString } from '../time/parse_time_string';
 import { timeToString } from '../time/time_to_string';
+import { isEmptyToday } from '../time/parse_time_bar';
 
 const computeDuration = (timeA: Time | string, timeB: Time | string, hass: HomeAssistant) => {
   let tsA = typeof timeA == 'string' ? computeTimestamp(parseTimeString(timeA), hass) : computeTimestamp(timeA, hass);
@@ -48,6 +49,7 @@ export const moveTimeslot = (
   let lowerLimit = startTime(slots[slotIdx]);
   for (let i = slotIdx - 1; i >= 0; i--) {
     //walk through all slots prior to modified one
+    if (isEmptyToday(slots[i], hass)) continue;
     if (slots[i].actions.length) {
       lowerLimit = i == slotIdx - 1 ? addTimeOffset(startTime(slots[i]), { minutes: 1 }) : stopTime(slots[i]);
       break;
@@ -59,6 +61,7 @@ export const moveTimeslot = (
   if (!isDefined(slots[slotIdx].stop)) {
     for (let i = slotIdx + 1; i < slots.length; i++) {
       //walk through all slots after the modified one
+      if (isEmptyToday(slots[i], hass)) continue;
       if (slots[i].actions.length) {
         upperLimit = i == slotIdx + 1 ? addTimeOffset(stopTime(slots[i]), { minutes: -1 }) : startTime(slots[i]);
         break;
@@ -71,7 +74,11 @@ export const moveTimeslot = (
     newTime = lowerLimit; //cap time to the limit (user entered an illegal value)
   }
 
-  if (computeDuration(upperLimit, newTime, hass) > 0 && computeTimestamp(upperLimit, hass) > 0) {
+  if (
+    computeDuration(upperLimit, newTime, hass) > 0 &&
+    computeTimestamp(upperLimit, hass) > 0 &&
+    !isEmptyToday(slots[slotIdx], hass)
+  ) {
     newTime = upperLimit; //cap time to the limit (user entered an illegal value)
   }
 
@@ -81,6 +88,11 @@ export const moveTimeslot = (
     //time is moved backwards or kept the same
     for (let i = slotIdx - 1; i >= 0; i--) {
       //walk through all slots prior to modified one
+      if (isEmptyToday(slots[i], hass)) {
+        if (i == slotIdx - 1)
+          slots = Object.assign(slots, { [i]: <Timeslot>{ ...slots[i], stop: timeToString(newTime) } });
+        continue;
+      }
       let d1 = computeDuration(startTime(slots[i]), newTime, hass);
       let d2 = computeDuration(stopTime(slots[i]), newTime, hass);
 
@@ -123,6 +135,7 @@ export const moveTimeslot = (
     //time is moved forward or kept the same
     for (let i = slotIdxOut + 1; i < slots.length; i++) {
       //walk through all slots after the modified one
+      if (isEmptyToday(slots[i], hass)) continue;
       let newStopTime = stopTime(slots[slotIdxOut]);
       let d1 = computeDuration(startTime(slots[i]), newStopTime, hass);
       let d2 = computeDuration(stopTime(slots[i]), newStopTime, hass);

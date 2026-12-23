@@ -6,6 +6,7 @@ import { actionConfig } from '../actions/action_config';
 import { isSupportedSelector } from '../selectors/is_supported_selector';
 import { selectorConfig } from '../selectors/selector_config';
 import { computeTimestamp } from '../time/compute_timestamp';
+import { isEmptyToday } from '../time/parse_time_bar';
 
 export enum ValidationError {
   OverlappingTime = 'overlapping_time',
@@ -16,11 +17,12 @@ export enum ValidationError {
 
 const validateTimebar = (slots: Timeslot[], hass: HomeAssistant) => {
   const res = slots.every((e, i) => {
+    if (isEmptyToday(e, hass)) return true;
     const startTime = computeTimestamp(e.start, hass);
     const stopTime = e.stop === undefined ? startTime : computeTimestamp(e.stop!, hass) || 24 * 3600;
     if (startTime > stopTime) return false;
     return slots.every((s, j) => {
-      if (j <= i) return true;
+      if (j <= i || isEmptyToday(s, hass)) return true;
       const start = computeTimestamp(s.start, hass);
       return start >= stopTime;
     });
