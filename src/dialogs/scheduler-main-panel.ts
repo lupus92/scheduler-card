@@ -3,8 +3,10 @@ import {
   mdiChevronRight,
   mdiDotsVertical,
   mdiPencil,
+  mdiRedo,
   mdiShapeRectanglePlus,
   mdiTrashCanOutline,
+  mdiUndo,
 } from '@mdi/js';
 import { CSSResultGroup, LitElement, PropertyValues, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators';
@@ -58,6 +60,8 @@ export class SchedulerMainPanel extends LitElement {
   @property({ attribute: false }) public viewMode!: EditorMode;
   @property({ attribute: false }) public selectedSlot: number | null = null;
   @property({ type: Boolean }) large = false;
+  @property({ type: Boolean }) canUndo = false;
+  @property({ type: Boolean }) canRedo = false;
 
   @state() schedule!: Schedule;
   @state() selectedEntry: number | null = 0;
@@ -112,7 +116,10 @@ export class SchedulerMainPanel extends LitElement {
                   </scheduler-timeslot-editor>
                 `
           : html`
-                  ${this.hass.localize('ui.dialogs.helper_settings.input_datetime.time')}:
+                  <div class="editor-header">
+                    <div class="weekdays">${this.hass.localize('ui.dialogs.helper_settings.input_datetime.time')}:</div>
+                    <div class="actions">${this.renderHistoryButtons()}</div>
+                  </div>
                   <scheduler-time-picker
                     .hass=${this.hass}
                     .time=${this.schedule.entries[this.selectedEntry!].slots[this.selectedSlot!].start}
@@ -135,8 +142,33 @@ export class SchedulerMainPanel extends LitElement {
     this.dispatchEvent(new CustomEvent('setViewMode', { detail: newViewMode }));
   }
 
+  renderHistoryButtons() {
+    return html`
+      <ha-icon-button
+        .path=${mdiUndo}
+        .label=${localize('ui.panel.editor.undo', this.hass)}
+        @click=${(ev: Event) => this._historyClick(ev, 'undo')}
+        ?disabled=${!this.canUndo}
+      >
+      </ha-icon-button>
+      <ha-icon-button
+        .path=${mdiRedo}
+        .label=${localize('ui.panel.editor.redo', this.hass)}
+        @click=${(ev: Event) => this._historyClick(ev, 'redo')}
+        ?disabled=${!this.canRedo}
+      >
+      </ha-icon-button>
+    `;
+  }
+
+  _historyClick(ev: Event, action: 'undo' | 'redo') {
+    (ev.target as HTMLElement).blur();
+    this.dispatchEvent(new CustomEvent('history', { detail: action }));
+  }
+
   renderActionButtons() {
-    if (this.selectedSlot === null || this.selectedEntry === null) return html``;
+    if (this.selectedSlot === null || this.selectedEntry === null)
+      return html`<div class="actions">${this.renderHistoryButtons()}</div>`;
 
     const startTime = this.schedule.entries[this.selectedEntry].slots[this.selectedSlot].start;
     const stopTime = this.schedule.entries[this.selectedEntry].slots[this.selectedSlot].stop || startTime;
@@ -148,6 +180,7 @@ export class SchedulerMainPanel extends LitElement {
 
     return html`
       <div class="actions">
+        ${this.renderHistoryButtons()}
         <ha-icon-button
           .path=${mdiChevronLeft}
           @click=${(ev: Event) => {
@@ -570,8 +603,10 @@ export class SchedulerMainPanel extends LitElement {
   _removeTimeslot(ev: Event) {
     if (this.selectedEntry === null || this.selectedSlot === null) return;
     this.schedule = removeTimeslot(this.schedule, this.selectedEntry, this.selectedSlot);
-    if (this.selectedSlot >= this.schedule.entries[this.selectedEntry].slots.length)
+    if (this.selectedSlot >= this.schedule.entries[this.selectedEntry].slots.length) {
       this.selectedSlot = this.schedule.entries[this.selectedEntry].slots.length - 1;
+      this._updateSelectedSlot(this.selectedSlot);
+    }
     (ev.target as HTMLElement).blur();
   }
 

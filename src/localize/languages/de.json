@@ -143,6 +143,8 @@
         "select_timeslot": "Wähle ein Zeitfenster aus",
         "toggle_single_mode": "Zum Einzelmodus",
         "toggle_scheme_mode": "Zum Schemamodus",
+        "undo": "Rückgängig",
+        "redo": "Wiederholen",
         "validation_errors": {
           "overlapping_time": "Der Zeitplan weist Überschneidungen auf.",
           "missing_target_entity": "Bei einer oder mehreren Aktionen fehlt eine Zielentität.",

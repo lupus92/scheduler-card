@@ -1,7 +1,7 @@
 import { mdiArrowLeft, mdiClose, mdiCogOutline } from '@mdi/js';
 import { LitElement, PropertyValues, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators';
-import { CardConfig, EditorMode, Schedule, ScheduleEntry } from '../types';
+import { Action, CardConfig, EditorMode, Schedule, ScheduleEntry, Timeslot } from '../types';
 import { EditorDialogStyles } from '../card.styles';
 import { localize } from '../localize/localize';
 import { HomeAssistant } from '../lib/types';
@@ -30,6 +30,61 @@ export type SchedulerDialogParams = {
   editItem?: string;
 };
 
+type HistoryStep = { entries: ScheduleEntry[]; selectedSlot: number | null };
+
+const HISTORY_LIMIT = 50;
+
+// deep copy of plain data that keeps keys with an undefined value
+const clone = <T>(value: T): T =>
+  Array.isArray(value)
+    ? <T>value.map(clone)
+    : value && typeof value === 'object'
+      ? <T>Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]))
+      : value;
+
+// the undo history covers the timeslots (times, actions, weekdays), the conditions belong to the options and are left out
+const timeslotData = (entries: ScheduleEntry[]): ScheduleEntry[] =>
+  entries.map((entry) => ({
+    ...clone(entry),
+    slots: entry.slots.map(
+      (slot) => <Timeslot>clone(Object.fromEntries(Object.entries(slot).filter(([key]) => key != 'conditions')))
+    ),
+  }));
+
+// keys with an undefined value (e.g. stop of a checkpoint) count as missing
+const sameTimeslots = (a: ScheduleEntry[], b: ScheduleEntry[]) =>
+  deepCompare(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)));
+
+const FIELD_EDIT_MERGE_MS = 1000;
+
+// returns entry/slot/action/field if the only difference is the value of one setting of one action
+const editedField = (a: ScheduleEntry[], b: ScheduleEntry[]): string | undefined => {
+  const [x, y]: ScheduleEntry[][] = JSON.parse(JSON.stringify([a, b]));
+  if (x.length != y.length) return undefined;
+  const edits: string[] = [];
+  for (let e = 0; e < x.length; e++) {
+    if (x[e].slots.length != y[e].slots.length || !deepCompare(x[e].weekdays, y[e].weekdays)) return undefined;
+    for (let s = 0; s < x[e].slots.length; s++) {
+      const [slotA, slotB]: Record<string, any>[] = [x[e].slots[s], y[e].slots[s]];
+      for (const key of new Set([...Object.keys(slotA), ...Object.keys(slotB)])) {
+        if (deepCompare(slotA[key], slotB[key])) continue;
+        if (!['actions', 'else_actions'].includes(key) || slotA[key]?.length != 1 || slotB[key]?.length != 1)
+          return undefined;
+        const [actionA, actionB]: Action[] = [slotA[key][0], slotB[key][0]];
+        if (actionA.service != actionB.service || !deepCompare(actionA.target, actionB.target)) return undefined;
+        const dataA = actionA.service_data || {};
+        const dataB = actionB.service_data || {};
+        const fields = [...new Set([...Object.keys(dataA), ...Object.keys(dataB)])].filter(
+          (field) => !deepCompare(dataA[field], dataB[field])
+        );
+        if (fields.length != 1) return undefined;
+        edits.push(`${e}/${s}/${key}/${fields[0]}`);
+      }
+    }
+  }
+  return edits.length == 1 ? edits[0] : undefined;
+};
+
 @customElement('dialog-scheduler-editor')
 export class DialogSchedulerEditor extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -43,6 +98,24 @@ export class DialogSchedulerEditor extends LitElement {
   @state() selectedSlot: number | null = null;
 
   @state() _panel: 'main' | 'options' = 'main';
+
+  @state() private _undoStack: HistoryStep[] = [];
+  @state() private _redoStack: HistoryStep[] = [];
+  private _historyBase?: HistoryStep;
+  private _historyGrouping = false;
+  private _historyGroupTimer?: number;
+  private _lastFieldEdit?: { field: string; time: number };
+  private _keyListener = (ev: KeyboardEvent) => this._handleKeyDown(ev);
+
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener('keydown', this._keyListener);
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener('keydown', this._keyListener);
+    super.disconnectedCallback();
+  }
 
   @state() _viewMode: EditorMode = EditorMode.Single;
   set viewMode(mode: EditorMode) {
@@ -75,6 +148,7 @@ export class DialogSchedulerEditor extends LitElement {
     this.selectedSlot = slotIdx >= 0 ? slotIdx : null;
 
     this.viewMode = isTimeSchemeType ? EditorMode.Scheme : this._params?.cardConfig.default_editor || EditorMode.Single;
+    this._resetHistory();
 
     await this.updateComplete;
   }
@@ -145,6 +219,10 @@ export class DialogSchedulerEditor extends LitElement {
                     @setViewMode=${this._setViewMode}
                     .viewMode=${this._viewMode}
                     .selectedSlot=${this.selectedSlot}
+                    .canUndo=${this._undoStack.length > 0}
+                    .canRedo=${this._redoStack.length > 0}
+                    @history=${(ev: CustomEvent) => (ev.detail == 'redo' ? this._redo() : this._undo())}
+                    @history-group=${this._historyGroup}
                   >
                   </scheduler-main-panel>
                 `
@@ -196,6 +274,109 @@ export class DialogSchedulerEditor extends LitElement {
     if (changedProps.includes('selectedSlot')) {
       this.selectedSlot = ev.detail.selectedSlot;
     }
+    this._recordHistory();
+  }
+
+  private _resetHistory() {
+    clearTimeout(this._historyGroupTimer);
+    this._undoStack = [];
+    this._redoStack = [];
+    this._historyGrouping = false;
+    this._lastFieldEdit = undefined;
+    this._historyBase = { entries: timeslotData(this.schedule.entries), selectedSlot: this.selectedSlot };
+  }
+
+  // stores the last recorded state as undo step if the timeslots have changed since then
+  private _recordHistory() {
+    if (!this._historyBase || this._historyGrouping) return;
+    const entries = timeslotData(this.schedule.entries);
+    if (sameTimeslots(entries, this._historyBase.entries)) {
+      this._historyBase = { ...this._historyBase, selectedSlot: this.selectedSlot };
+      return;
+    }
+    // number and text fields of an action send every keystroke, quick edits of the same field form one step
+    const field = editedField(this._historyBase.entries, entries);
+    const now = Date.now();
+    const last = this._lastFieldEdit;
+    const merge =
+      field !== undefined &&
+      last?.field == field &&
+      now - last.time < FIELD_EDIT_MERGE_MS &&
+      this._undoStack.length > 0;
+    if (!merge) this._undoStack = [...this._undoStack, this._historyBase].slice(-HISTORY_LIMIT);
+    this._redoStack = [];
+    this._lastFieldEdit = field !== undefined ? { field: field, time: now } : undefined;
+    this._historyBase = { entries: entries, selectedSlot: this.selectedSlot };
+  }
+
+  // a drag of the timeslot editor sends many updates, they are recorded as a single step when it ends
+  private _historyGroup(ev: CustomEvent) {
+    clearTimeout(this._historyGroupTimer);
+    if (ev.detail.active) {
+      this._historyGrouping = true;
+      return;
+    }
+    // the last update of the drag reaches the dialog only after the next render of the main panel
+    this._historyGroupTimer = window.setTimeout(() => {
+      this._historyGrouping = false;
+      this._recordHistory();
+    });
+  }
+
+  private _undo() {
+    if (this._historyGrouping) return;
+    this._recordHistory();
+    if (!this._undoStack.length) return;
+    const step = this._undoStack[this._undoStack.length - 1];
+    this._undoStack = this._undoStack.slice(0, -1);
+    this._redoStack = [...this._redoStack, this._historyBase!];
+    this._restoreHistory(step);
+  }
+
+  private _redo() {
+    if (this._historyGrouping) return;
+    this._recordHistory();
+    if (!this._redoStack.length) return;
+    const step = this._redoStack[this._redoStack.length - 1];
+    this._redoStack = this._redoStack.slice(0, -1);
+    this._undoStack = [...this._undoStack, this._historyBase!].slice(-HISTORY_LIMIT);
+    this._restoreHistory(step);
+  }
+
+  private _restoreHistory(step: HistoryStep) {
+    // conditions are not part of the history, all timeslots share the current ones
+    const conditions = this.schedule.entries[0]?.slots[0]?.conditions;
+    const entries: ScheduleEntry[] = timeslotData(step.entries).map((entry) => ({
+      ...entry,
+      slots: entry.slots.map((slot) => (conditions ? <Timeslot>{ ...slot, conditions: clone(conditions) } : slot)),
+    }));
+    // the main panel keeps its own selected entry, the selection has to fit each of them
+    const slotCount = Math.min(...entries.map((entry) => entry.slots.length));
+    const selectedSlot = step.selectedSlot === null ? null : Math.max(0, Math.min(step.selectedSlot, slotCount - 1));
+    this.schedule = { ...this.schedule, entries: entries };
+    this.selectedSlot = selectedSlot;
+    this._lastFieldEdit = undefined;
+    this._historyBase = { entries: timeslotData(entries), selectedSlot: selectedSlot };
+  }
+
+  private _handleKeyDown(ev: KeyboardEvent) {
+    if (!this._params || this._panel != 'main' || !(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    const key = ev.key.toLowerCase();
+    if (key != 'z' && key != 'y') return;
+    // the buttons of the editor drop their focus after a click, so keys pressed without any focus count as well;
+    // a key pressed in another dialog (e.g. the action selection) is left alone
+    const path = ev.composedPath();
+    if (!path.includes(this) && ![document.body, document.documentElement].includes(path[0] as HTMLElement)) return;
+    // text fields keep their own undo
+    const inTextField = path.some(
+      (el) =>
+        el instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable)
+    );
+    if (inTextField) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (key == 'y' || ev.shiftKey) this._redo();
+    else this._undo();
   }
 
   private async _handleSaveClick(ev: Event) {
@@ -329,6 +510,8 @@ export class DialogSchedulerEditor extends LitElement {
           };
         }
       }
+      // the conversion between the view modes is not undoable, earlier steps would not fit the new mode
+      this._resetHistory();
       return;
     } else if (viewMode == EditorMode.Single && !multipleActionsDefined) {
       const isDefaultSchedule = deepCompare([...this.schedule.entries], [...defaultTimeSchemeConfig.entries]);
@@ -349,6 +532,7 @@ export class DialogSchedulerEditor extends LitElement {
         this.schedule = parseTimeBar(schedule, this.hass);
       }
       this.viewMode = viewMode;
+      this._resetHistory();
       return;
     }
 
@@ -375,6 +559,7 @@ export class DialogSchedulerEditor extends LitElement {
       if (!res) return;
       this.schedule = convertSchemeToSingle(this.schedule);
       this.viewMode = viewMode;
+      this._resetHistory();
     });
   }
 

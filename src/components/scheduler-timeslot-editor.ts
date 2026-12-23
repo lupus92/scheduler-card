@@ -302,6 +302,7 @@ export class SchedulerTimeslotEditor extends LitElement {
     };
 
     const mouseUpHandler = () => {
+      this._fireHistoryGroup(false);
       window.removeEventListener('mousemove', mouseMoveHandler);
       window.removeEventListener('touchmove', mouseMoveHandler);
       window.removeEventListener('mouseup', mouseUpHandler);
@@ -313,12 +314,18 @@ export class SchedulerTimeslotEditor extends LitElement {
       };
     };
 
+    this._fireHistoryGroup(true);
     window.addEventListener('mouseup', mouseUpHandler);
     window.addEventListener('touchend', mouseUpHandler);
     window.addEventListener('blur', mouseUpHandler);
     window.addEventListener('dragstart', dragStartHandler);
     window.addEventListener('mousemove', mouseMoveHandler);
     window.addEventListener('touchmove', mouseMoveHandler);
+  }
+
+  // all updates sent during a drag form a single undo step
+  _fireHistoryGroup(active: boolean) {
+    this.dispatchEvent(new CustomEvent('history-group', { detail: { active: active }, bubbles: true, composed: true }));
   }
 
   static get styles(): CSSResultGroup {
