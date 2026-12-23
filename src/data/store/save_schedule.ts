@@ -66,7 +66,7 @@ const parseWeekdays = (input: TWeekday): WeekdayType => {
 };
 
 const parseTimeslot = (input: Timeslot): LegacyTimeslot => {
-  return <LegacyTimeslot>{
+  let output = <LegacyTimeslot>{
     start: input.start,
     stop: input.stop,
     actions: input.actions.map((e) => parseAction(e)).flat(),
@@ -78,6 +78,12 @@ const parseTimeslot = (input: Timeslot): LegacyTimeslot => {
     conditions: input.conditions.items.length ? input.conditions.items : undefined,
     track_conditions: input.conditions.track_changes,
   };
+  // optional fields are only sent when used, so the card keeps working with backends that don't know them
+  if (input.conditions.items.length && input.else_actions?.length)
+    output = { ...output, else_actions: input.else_actions.map((e) => parseAction(e)).flat() };
+  if (input.conditions.items.length && input.conditions.track_changes && input.conditions.delay)
+    output = { ...output, condition_delay: input.conditions.delay };
+  return output;
 };
 
 const parseAction = (input: Action): ServiceCall | ServiceCall[] => {

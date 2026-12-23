@@ -138,6 +138,8 @@
         "stop_time": "End time",
         "action": "Action",
         "add_action": "Add action",
+        "else_action": "Otherwise",
+        "add_else_action": "Add alternative action",
         "select_timeslot": "Select a timeslot",
         "toggle_single_mode": "To single mode",
         "toggle_scheme_mode": "To scheme mode",
@@ -163,7 +165,8 @@
             "logic_and": "All conditions must be true",
             "logic_or": "Any condition must be true",
             "track_changes": "Re-evaluate when conditions change"
-          }
+          },
+          "delay": "Delay before re-evaluating"
         },
         "period": {
           "header": "Period",

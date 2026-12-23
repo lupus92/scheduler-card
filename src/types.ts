@@ -27,12 +27,14 @@ export interface ConditionConfig {
   type: TConditionLogicType;
   items: Condition[];
   track_changes: boolean;
+  delay?: number;
 }
 
 export interface Timeslot {
   start: string;
   stop?: string;
   actions: Action[];
+  else_actions?: Action[];
   conditions: ConditionConfig;
 }
 

@@ -46,6 +46,10 @@ import '../components/scheduler-collapsible-section';
 import '../components/scheduler-settings-row';
 import '../components/scheduler-combo-selector';
 
+type ActionKey = 'actions' | 'else_actions';
+
+const slotActions = (slot: Timeslot, key: ActionKey): Action[] => slot[key] || [];
+
 @customElement('scheduler-main-panel')
 export class SchedulerMainPanel extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -213,18 +217,27 @@ export class SchedulerMainPanel extends LitElement {
         : ''
       }
       ${localize('ui.panel.editor.action', this.hass)}: ${this._renderActionConfig()}
+      ${slot.actions.length && slot.conditions?.items.length
+        ? html`
+            <div class="else-action">
+              ${localize('ui.panel.editor.else_action', this.hass)}: ${this._renderActionConfig('else_actions')}
+            </div>
+          `
+        : ''
+      }
     `;
   }
 
-  _renderActionConfig() {
+  _renderActionConfig(key: ActionKey = 'actions') {
     const slot: Timeslot = { ...this.schedule.entries[this.selectedEntry!].slots[this.selectedSlot!] };
-    const action = slot.actions.length ? slot.actions[0] : undefined;
+    const actions = slotActions(slot, key);
+    const action = actions.length ? actions[0] : undefined;
     if (!action)
       return html`
         <div>
-          <ha-button appearance="plain" @click=${this._showActionDialog}>
+          <ha-button appearance="plain" @click=${(ev: Event) => this._showActionDialog(ev, key)}>
             <ha-icon slot="start" icon="mdi:plus"></ha-icon>
-            ${localize('ui.panel.editor.add_action', this.hass)}
+            ${localize(key == 'actions' ? 'ui.panel.editor.add_action' : 'ui.panel.editor.add_else_action', this.hass)}
           </ha-button>
         </div>
       `;
@@ -236,7 +249,8 @@ export class SchedulerMainPanel extends LitElement {
       isDefined(config?.target?.entity_id) ||
       this.schedule.entries[this.selectedEntry!].slots.some(
         (e) =>
-          e.actions.length && isDefined(actionConfig(e.actions[0], this.config.customize, this.hass)?.target?.entity_id)
+          slotActions(e, key).length &&
+          isDefined(actionConfig(slotActions(e, key)[0], this.config.customize, this.hass)?.target?.entity_id)
       );
 
     if (config === undefined) return html``;
@@ -266,7 +280,7 @@ export class SchedulerMainPanel extends LitElement {
 
         <ha-dropdown
           slot="contextMenu"
-          @wa-select=${this._actionItemOptionsClick}
+          @wa-select=${(ev: CustomEvent) => this._actionItemOptionsClick(ev, key)}
           @wa-after-hide=${(ev: Event) => {
         ((ev.target as HTMLElement).firstElementChild as HTMLElement).blur();
       }}
@@ -293,7 +307,7 @@ export class SchedulerMainPanel extends LitElement {
                       .config=${this.config}
                       .domain=${domain}
                       .filterFunc=${(stateObj: HassEntity) => (config.supported_features ? ((stateObj.attributes.supported_features || 0) & config.supported_features) > 0 : true)}
-                      @value-changed=${this._selectEntity}
+                      @value-changed=${(ev: CustomEvent) => this._selectEntity(ev, key)}
                       .value=${[action.target?.entity_id || []].flat()}
                       ?multiple=${true}
                       ?disabled=${hasFixedEntity}
@@ -322,7 +336,7 @@ export class SchedulerMainPanel extends LitElement {
                         <ha-checkbox
                           slot="prefix"
                           ?checked=${checked}
-                          @change=${(ev: Event) => this._toggleOptionalField(ev, field, selector)}
+                          @change=${(ev: Event) => this._toggleOptionalField(ev, field, selector, key)}
                         >
                         </ha-checkbox>
                       `
@@ -334,7 +348,7 @@ export class SchedulerMainPanel extends LitElement {
                   .config=${selector}
                   ?disabled=${!checked}
                   .value=${Object.keys(action.service_data).includes(field) ? action.service_data[field] : undefined}
-                  @value-changed=${(ev: CustomEvent) => this._selectField(field, ev)}
+                  @value-changed=${(ev: CustomEvent) => this._selectField(field, ev, key)}
                 >
                 </scheduler-combo-selector>
               </scheduler-settings-row>
@@ -345,54 +359,56 @@ export class SchedulerMainPanel extends LitElement {
     `;
   }
 
-  _selectField(field: string, ev: CustomEvent) {
+  _selectField(field: string, ev: CustomEvent, key: ActionKey = 'actions') {
     const value = ev.detail.value;
 
     const slot: Timeslot = { ...this.schedule.entries[this.selectedEntry!].slots[this.selectedSlot!] };
+    const current = slotActions(slot, key)[0];
     const action: Action =
       value !== undefined
         ? {
-          ...slot.actions[0],
+          ...current,
           service_data: {
-            ...slot.actions[0].service_data,
+            ...current.service_data,
             [field]: value,
           },
         }
         : {
-          ...slot.actions[0],
+          ...current,
           service_data: Object.fromEntries(
-            Object.entries(slot.actions[0].service_data).filter(([key]) => key != field)
+            Object.entries(current.service_data).filter(([key]) => key != field)
           ),
         };
-    this._updateSlot({ actions: [action] });
+    this._updateSlot({ [key]: [action] });
   }
 
-  _toggleOptionalField(ev: Event, field: string, selector: Selector) {
+  _toggleOptionalField(ev: Event, field: string, selector: Selector, key: ActionKey = 'actions') {
     const checked = (ev.target as HTMLInputElement).checked;
     const value = checked ? defaultSelectorValue(selector) : undefined;
     if (checked) {
       this._selectField(
         field,
-        new CustomEvent('value-changed', { detail: { value: isDefined(value) ? value : null } })
+        new CustomEvent('value-changed', { detail: { value: isDefined(value) ? value : null } }),
+        key
       );
     } else {
-      this._selectField(field, new CustomEvent('value-changed', { detail: { value: undefined } }));
+      this._selectField(field, new CustomEvent('value-changed', { detail: { value: undefined } }), key);
     }
   }
 
-  _selectEntity(ev: CustomEvent) {
+  _selectEntity(ev: CustomEvent, key: ActionKey = 'actions') {
     const entity = ev.detail.value as string | string[] | undefined;
     if (!entity) return;
 
     this.schedule.entries[this.selectedEntry!].slots.forEach((slot, idx) => {
-      if (!slot.actions.length) return;
+      if (!slotActions(slot, key).length) return;
       const action: Action = {
-        ...slot.actions[0],
+        ...slotActions(slot, key)[0],
         target: {
           entity_id: entity,
         },
       };
-      this._updateSlot({ actions: [action] }, idx);
+      this._updateSlot({ [key]: [action] }, idx);
     });
   }
 
@@ -451,13 +467,13 @@ export class SchedulerMainPanel extends LitElement {
     });
   }
 
-  async _showActionDialog(ev: Event) {
+  async _showActionDialog(ev: Event, key: ActionKey = 'actions') {
     let filteredDomains: string[] = [];
     let filteredEntities: string[] = [];
 
     this.schedule.entries.forEach((entry) => {
       entry.slots.forEach((slot) => {
-        slot.actions.forEach((action) => {
+        [...slot.actions, ...(key == 'else_actions' ? slotActions(slot, key) : [])].forEach((action) => {
           filteredEntities = [...filteredEntities, ...[action.target?.entity_id || []].flat()];
           filteredDomains = [
             ...filteredDomains,
@@ -486,23 +502,27 @@ export class SchedulerMainPanel extends LitElement {
     }).then((res: Action | null) => {
       if (!res) return;
       const slot: Timeslot = { ...this.schedule.entries[this.selectedEntry!].slots[this.selectedSlot!] };
-      const target = this.schedule.entries[this.selectedEntry!].slots.find((e) =>
-        e.actions.length ? e.actions[0].target?.entity_id : undefined
-      );
+      const slots = this.schedule.entries[this.selectedEntry!].slots;
+      const target =
+        slots.map((e) => slotActions(e, key)).find((e) => e.length && e[0].target?.entity_id) ||
+        (key == 'else_actions' && slot.actions.length && slot.actions[0].target?.entity_id ? slot.actions : undefined);
       let action = { ...res };
-      if (target && action.target) action = { ...action, target: target.actions[0].target };
-      this._updateSlot({ actions: [action] });
+      if (target && action.target) action = { ...action, target: target[0].target };
+      // a new action in an empty slot must not revive alternative actions left over from earlier edits
+      if (key == 'actions' && !slot.actions.length) this._updateSlot({ actions: [action], else_actions: [] });
+      else this._updateSlot({ [key]: [action] });
     });
   }
 
-  _actionItemOptionsClick(ev: CustomEvent) {
+  _actionItemOptionsClick(ev: CustomEvent, key: ActionKey = 'actions') {
     const option: 'delete' | 'change_type' = ev.detail.item.value;
     switch (option) {
       case 'change_type':
-        this._showActionDialog(ev);
+        this._showActionDialog(ev, key);
         break;
       case 'delete':
-        this._updateSlot({ actions: [] });
+        if (key == 'actions') this._updateSlot({ actions: [], else_actions: [] });
+        else this._updateSlot({ else_actions: [] });
         break;
     }
   }
@@ -590,6 +610,9 @@ export class SchedulerMainPanel extends LitElement {
         div.actions {
           align-self: flex-end;
         }
+      }
+      div.else-action {
+        margin-top: 16px;
       }
       div.slot-placeholder {
         padding: 20px 0px 0px 0px;

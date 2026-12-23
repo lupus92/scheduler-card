@@ -138,6 +138,8 @@
         "stop_time": "Endzeit",
         "action": "Aktion",
         "add_action": "Aktion hinzufügen",
+        "else_action": "Andernfalls ausführen",
+        "add_else_action": "Alternative Aktion hinzufügen",
         "select_timeslot": "Wähle ein Zeitfenster aus",
         "toggle_single_mode": "Zum Einzelmodus",
         "toggle_scheme_mode": "Zum Schemamodus",
@@ -163,7 +165,8 @@
             "logic_and": "Alle Bedingungen müssen zutreffen.",
             "logic_or": "Eine Bedingung muss zutreffen.",
             "track_changes": "Erneut prüfen wenn sich die Zustände ändern"
-          }
+          },
+          "delay": "Verzögerung bis zur erneuten Prüfung"
         },
         "period": {
           "header": "Zeitraum",

@@ -23,7 +23,7 @@ import { localize } from '../localize/localize';
 import { HomeAssistant } from '../lib/types';
 import { fireEvent } from '../lib/fire_event';
 import { fetchTags } from '../data/store/fetch_tags';
-import { SelectSelector } from '../lib/selector';
+import { NumberSelector, SelectSelector } from '../lib/selector';
 import { capitalizeFirstLetter } from '../lib/capitalize_first_letter';
 import { asArray } from '../lib/as_array';
 import { hassLocalize } from '../localize/hassLocalize';
@@ -152,6 +152,23 @@ export class SchedulerOptionsPanel extends LitElement {
           ${localize('ui.panel.options.conditions.add_condition', this.hass)}
         </ha-button>
       </div>
+      ${
+        this.schedule.entries[0].slots[0].conditions.items.length &&
+        this.schedule.entries[0].slots[0].conditions.track_changes
+          ? html`
+              <scheduler-settings-row>
+                <span slot="heading">${localize('ui.panel.options.conditions.delay', this.hass)}</span>
+                <scheduler-combo-selector
+                  .hass=${this.hass}
+                  .config=${<NumberSelector>{ number: { min: 0, max: 3600, step: 1, mode: 'box', unit: 's' } }}
+                  .value=${this.schedule.entries[0].slots[0].conditions.delay || 0}
+                  @value-changed=${this._conditionDelayChanged}
+                >
+                </scheduler-combo-selector>
+              </scheduler-settings-row>
+            `
+          : ''
+      }
 
       <span class="header">${localize('ui.panel.options.period.header', this.hass)}:</span>
       <div class="period">
@@ -533,6 +550,15 @@ export class SchedulerOptionsPanel extends LitElement {
         conditionConfig = { ...conditionConfig, track_changes: newValue };
         break;
     }
+    const updateSlots = (e: Timeslot) => Object.assign(e, { conditions: conditionConfig });
+    const updateEntries = (e: ScheduleEntry) => Object.assign(e, { slots: e.slots.map(updateSlots) });
+    this.schedule = { ...this.schedule, entries: this.schedule.entries.map(updateEntries) };
+  }
+
+  _conditionDelayChanged(ev: CustomEvent) {
+    const value = Math.max(0, Math.round(Number(ev.detail.value) || 0));
+    if (value == (this.schedule.entries[0].slots[0].conditions.delay || 0)) return;
+    const conditionConfig = { ...this.schedule.entries[0].slots[0].conditions, delay: value };
     const updateSlots = (e: Timeslot) => Object.assign(e, { conditions: conditionConfig });
     const updateEntries = (e: ScheduleEntry) => Object.assign(e, { slots: e.slots.map(updateSlots) });
     this.schedule = { ...this.schedule, entries: this.schedule.entries.map(updateEntries) };

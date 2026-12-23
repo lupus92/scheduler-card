@@ -35,7 +35,9 @@ export interface LegacyTimeslot {
   conditions?: LegacyCondition[];
   condition_type?: 'or' | 'and';
   track_conditions?: boolean;
+  condition_delay?: number;
   actions: ServiceCall[];
+  else_actions?: ServiceCall[];
 }
 
 export type WeekdayType = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun' | 'workday' | 'weekend' | 'daily';
@@ -77,7 +79,7 @@ const parseAction = (input: ServiceCall): Action => {
 };
 
 const parseTimeslot = (input: LegacyTimeslot): Timeslot => {
-  return <Timeslot>{
+  let output = <Timeslot>{
     start: input.start,
     stop: input.stop,
     actions: computeUniqueActions(input.actions.map(parseAction)),
@@ -87,6 +89,10 @@ const parseTimeslot = (input: LegacyTimeslot): Timeslot => {
       track_changes: Boolean(input.track_conditions),
     },
   };
+  if (input.else_actions?.length)
+    output = { ...output, else_actions: computeUniqueActions(input.else_actions.map(parseAction)) };
+  if (input.condition_delay) output = { ...output, conditions: { ...output.conditions, delay: input.condition_delay } };
+  return output;
 };
 const parseWeekdays = (input: WeekdayType): TWeekday => {
   switch (input) {

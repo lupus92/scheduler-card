@@ -73,9 +73,15 @@ export const validateSchedule = (
     .flat()
     .flat();
   if (!actions.length) errors = [...errors, ValidationError.MissingAction];
+  const elseActions = schedule.entries
+    .map((e) => e.slots.filter((f) => f.actions.length && f.conditions?.items.length).map((f) => f.else_actions || []))
+    .flat()
+    .flat();
   errors = [
     ...errors,
-    ...(<ValidationError[]>actions.map((e) => validateAction(e, hass, customize)).filter((e) => e !== null)),
+    ...(<ValidationError[]>(
+      [...actions, ...elseActions].map((e) => validateAction(e, hass, customize)).filter((e) => e !== null)
+    )),
   ];
 
   if (errors.length) return errors.shift()!;
