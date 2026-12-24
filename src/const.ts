@@ -32,7 +32,7 @@ const defaultSlotConfig = {
   conditions: {
     type: TConditionLogicType.Or,
     items: [],
-    track_changes: false,
+    track_changes: true,
   },
 };
 

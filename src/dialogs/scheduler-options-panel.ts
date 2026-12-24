@@ -512,11 +512,15 @@ export class SchedulerOptionsPanel extends LitElement {
       value: this.conditionValue,
       attribute: 'state',
     };
+    const isFirstCondition = !this.schedule.entries[0].slots[0].conditions.items.length;
     const conditions: Condition[] = Object.assign(this.schedule.entries[0].slots[0].conditions.items, {
       [this.conditionIdx]: condition,
     });
 
-    const updateSlots = (e: Timeslot) => Object.assign(e, { conditions: { ...e.conditions, items: conditions } });
+    const updateSlots = (e: Timeslot) =>
+      Object.assign(e, {
+        conditions: { ...e.conditions, items: conditions, ...(isFirstCondition ? { track_changes: true } : {}) },
+      });
     const updateEntries = (e: ScheduleEntry) => Object.assign(e, { slots: e.slots.map(updateSlots) });
     this.schedule = { ...this.schedule, entries: this.schedule.entries.map(updateEntries) };
   }
