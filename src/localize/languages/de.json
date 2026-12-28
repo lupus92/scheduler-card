@@ -130,7 +130,16 @@
         "backend_error": "Es konnte keine Verbindung mit der Scheduler-Komponente hergestellt werden. Es muss als Integration installiert werden, bevor diese Karte verwendet werden kann.",
         "excluded_items": "{number} {if number is 1} ausgeschlossener Eintrag {else} ausgeschlossene Einträge",
         "hide_excluded": "Verstecke ausgeschlossene Einträge",
-        "additional_tasks": "{number} weitere {if number is 1} Aufgabe {else} Aufgaben"
+        "additional_tasks": "{number} weitere {if number is 1} Aufgabe {else} Aufgaben",
+        "sort": {
+          "header": "Zeitpläne sortieren",
+          "relative_time": "Nächste Ausführung",
+          "title": "Name A–Z",
+          "title_desc": "Name Z–A",
+          "time_of_day": "Uhrzeit im Tagesverlauf",
+          "disabled_last": "Deaktivierte ans Ende",
+          "reset": "Kartenstandard"
+        }
       },
       "editor": {
         "repeated_days": "Wiederholen",
@@ -210,12 +219,14 @@
             }
           },
           "sort_by": {
-            "heading": "Sorting options",
-            "description": "Order in which the schedules appear in the card",
+            "heading": "Sortierung",
+            "description": "Reihenfolge der Zeitpläne in der Karte",
             "options": {
-              "relative_time": "Time remaining until next action",
-              "title": "Displayed title of the schedule",
-              "state": "Show active schedules on top"
+              "relative_time": "Zeit bis zur nächsten Aktion",
+              "title": "Angezeigter Titel des Zeitplans",
+              "state": "Aktive Zeitpläne oben anzeigen",
+              "title_desc": "Angezeigter Titel des Zeitplans (Z–A)",
+              "time_of_day": "Erste Schaltzeit im Tagesverlauf"
             }
           },
           "display_format_primary": {

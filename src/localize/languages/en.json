@@ -130,7 +130,16 @@
         "backend_error": "Could not connect with the scheduler component. It needs to be installed as integration before this card can be used.",
         "excluded_items": "{number} excluded {if number is 1} item {else} items",
         "hide_excluded": "hide excluded items",
-        "additional_tasks": "{number} more {if number is 1} task {else} tasks"
+        "additional_tasks": "{number} more {if number is 1} task {else} tasks",
+        "sort": {
+          "header": "Sort schedules",
+          "relative_time": "Next execution",
+          "title": "Name A–Z",
+          "title_desc": "Name Z–A",
+          "time_of_day": "Time of day",
+          "disabled_last": "Disabled at the end",
+          "reset": "Card default"
+        }
       },
       "editor": {
         "repeated_days": "Repeated days",
@@ -215,7 +224,9 @@
             "options": {
               "relative_time": "Time remaining until next action",
               "title": "Displayed title of the schedule",
-              "state": "Show active schedules on top"
+              "state": "Show active schedules on top",
+              "title_desc": "Displayed title of the schedule (Z–A)",
+              "time_of_day": "First execution time of the day"
             }
           },
           "display_format_primary": {

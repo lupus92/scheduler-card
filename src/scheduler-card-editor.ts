@@ -8,13 +8,9 @@ import { fireEvent } from './lib/fire_event';
 import { NumberSelector, SelectSelector } from './lib/selector';
 import { fetchTags } from './data/store/fetch_tags';
 import { sortByName } from './lib/sort';
+import { activeSortKey, resolveSortBy, setSortKey, SortKey, SORT_KEYS } from './data/schedule/sort_schedules';
 import { mdiArrowRight } from '@mdi/js';
-import {
-  DEFAULT_PRIMARY_INFO_DISPLAY,
-  DEFAULT_SECONDARY_INFO_DISPLAY,
-  DEFAULT_SORT_BY,
-  DEFAULT_TIME_STEP,
-} from './const';
+import { DEFAULT_PRIMARY_INFO_DISPLAY, DEFAULT_SECONDARY_INFO_DISPLAY, DEFAULT_TIME_STEP } from './const';
 import { loadConfigFromEntityRegistry } from './data/load_config_from_entity_registry';
 import { hassLocalize } from './localize/hassLocalize';
 
@@ -165,31 +161,26 @@ export class SchedulerCardEditor extends LitElement {
 
         <span slot="heading">${localize('ui.panel.card_editor.fields.sort_by.heading', this.hass)}</span>
 
-        <div class="two-columns">
-          <div
-            class="column radio"
-            @click=${() => {
-              this._setSortBy('relative-time');
-            }}
-          >
-            <ha-icon
-              icon="${[this._config.sort_by || DEFAULT_SORT_BY].flat().includes('relative-time') ? 'mdi:radiobox-marked' : 'mdi:radiobox-blank'}"
-              class="${[this._config.sort_by || DEFAULT_SORT_BY].flat().includes('relative-time') ? 'checked' : ''}"
-            ></ha-icon>
-            <span>${localize('ui.panel.card_editor.fields.sort_by.options.relative_time', this.hass)}</span>
-          </div>
-          <div
-            class="column radio"
-            @click=${() => {
-              this._setSortBy('title');
-            }}
-          >
-            <ha-icon
-              icon="${[this._config.sort_by || DEFAULT_SORT_BY].flat().includes('title') ? 'mdi:radiobox-marked' : 'mdi:radiobox-blank'}"
-              class="${[this._config.sort_by || DEFAULT_SORT_BY].flat().includes('title') ? 'checked' : ''}"
-            ></ha-icon>
-            <span>${localize('ui.panel.card_editor.fields.sort_by.options.title', this.hass)}</span>
-          </div>
+        <div class="two-columns wrap">
+          ${SORT_KEYS.map((key) => {
+            const checked = activeSortKey(resolveSortBy(this._config.sort_by)) == key;
+            return html`
+              <div
+                class="column radio"
+                @click=${() => {
+                  this._setSortBy(key);
+                }}
+              >
+                <ha-icon
+                  icon="${checked ? 'mdi:radiobox-marked' : 'mdi:radiobox-blank'}"
+                  class="${checked ? 'checked' : ''}"
+                ></ha-icon>
+                <span
+                  >${localize(`ui.panel.card_editor.fields.sort_by.options.${key.replace(/-/g, '_')}`, this.hass)}</span
+                >
+              </div>
+            `;
+          })}
         </div>
 
         <span>${localize('ui.panel.card_editor.fields.display_format_primary.heading', this.hass)}</span>
@@ -339,11 +330,8 @@ export class SchedulerCardEditor extends LitElement {
     else this._updateConfig({ title: true });
   }
 
-  private _setSortBy(value: string) {
-    let config = [this._config?.sort_by || DEFAULT_SORT_BY].flat();
-    config = config.filter((e) => e == 'state');
-    if (!config.includes(value)) config = [...config, value];
-    this._updateConfig({ sort_by: config });
+  private _setSortBy(value: SortKey) {
+    this._updateConfig({ sort_by: setSortKey(resolveSortBy(this._config?.sort_by), value) });
   }
 
   private _setDisplayOptionsPrimary(value: string) {
@@ -465,6 +453,12 @@ export class SchedulerCardEditor extends LitElement {
     div.two-columns {
       display: flex;
       flex-direction: row;
+    }
+    div.two-columns.wrap {
+      flex-wrap: wrap;
+    }
+    div.two-columns.wrap .column {
+      flex: 1 0 50%;
     }
     div.two-columns .column {
       flex: 50%;

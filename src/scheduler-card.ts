@@ -11,7 +11,18 @@ import { CARD_VERSION, defaultSingleTimerConfig, defaultTimeSchemeConfig } from 
 import { validateConfig } from './data/validate_config';
 import { localize } from './localize/localize';
 import { isIncludedSchedule } from './data/schedule/is_included_schedule';
-import { sortSchedules } from './data/schedule/sort_schedules';
+import {
+  activeSortKey,
+  resolveSortBy,
+  setSortKey,
+  SortKey,
+  SORT_KEYS,
+  sortSchedules,
+  toggleSortByState,
+} from './data/schedule/sort_schedules';
+import { loadSortPreference, saveSortPreference } from './data/schedule/sort_preference';
+import { repeat } from 'lit/directives/repeat.js';
+import { mdiSort } from '@mdi/js';
 import { fetchScheduleItem } from './data/store/fetch_item';
 import { fireEvent } from './lib/fire_event';
 import { hassLocalize } from './localize/hassLocalize';
@@ -33,6 +44,8 @@ export class SchedulerCard extends LitElement {
 
   @state() showDiscovered: boolean = false;
 
+  @state() private _sortPreference?: string[];
+
   translationsLoaded = false;
   connectionError = false;
 
@@ -41,6 +54,7 @@ export class SchedulerCard extends LitElement {
   async setConfig(userConfig: CardConfig) {
     userConfig = validateConfig(userConfig);
     this._config = { ...userConfig };
+    this._sortPreference = loadSortPreference(userConfig);
   }
 
   async firstUpdated() {
@@ -112,7 +126,7 @@ export class SchedulerCard extends LitElement {
 
     if (oldConfig && this._config) {
       const changedKeys = Object.keys(oldConfig).filter((e) => oldConfig[e] !== this._config![e]);
-      if (changedKeys.some((e) => ['tags', 'discover_existing', 'sort_by', 'display_options'].includes(e)))
+      if (changedKeys.some((e) => ['tags', 'discover_existing', 'display_options'].includes(e)))
         (async () => await this.loadSchedules())();
     }
 
@@ -136,7 +150,13 @@ export class SchedulerCard extends LitElement {
   }
 
   render() {
-    let items: ScheduleStorageEntry[] = [...(this.schedules || [])];
+    const sortBy = this._sortPreference || resolveSortBy(this._config.sort_by);
+    //sort on every render, the order depends on names and states which change independently of the schedules
+    const items: ScheduleStorageEntry[] = sortSchedules(
+      this.schedules || [],
+      { ...this._config, sort_by: sortBy },
+      this.hass
+    );
     let includedItems = items.filter((e) => isIncludedSchedule(e, this._config));
     let excludedItems = items.filter((e) => !isIncludedSchedule(e, this._config));
 
@@ -157,11 +177,14 @@ export class SchedulerCard extends LitElement {
             }
           </div>
 
-          ${
-            Object.keys(this.schedules || {}).length && this._config.show_header_toggle
-              ? html` <ha-switch ?checked=${headerToggleState} @change=${this.toggleDisableAll}> </ha-switch> `
-              : ''
-          }
+          <div class="header-actions">
+            ${(this.showDiscovered ? items : includedItems).length > 1 ? this._renderSortMenu(sortBy) : ''}
+            ${
+              Object.keys(this.schedules || {}).length && this._config.show_header_toggle
+                ? html` <ha-switch ?checked=${headerToggleState} @change=${this.toggleDisableAll}> </ha-switch> `
+                : ''
+            }
+          </div>
         </div>
 
         <div class="card-content" id="states">
@@ -178,7 +201,9 @@ export class SchedulerCard extends LitElement {
                 `
               : !Object.keys(items).length
                 ? html` <div>${localize('ui.panel.overview.no_entries', this.hass)}</div> `
-                : includedItems.map(
+                : repeat(
+                    includedItems,
+                    (scheduleItem) => scheduleItem.schedule_id,
                     (scheduleItem) => html`
                       <scheduler-item-row
                         .hass=${this.hass}
@@ -210,7 +235,9 @@ export class SchedulerCard extends LitElement {
                     </div>
                   `
                 : html`
-                    ${excludedItems.map(
+                    ${repeat(
+                      excludedItems,
+                      (scheduleItem) => scheduleItem.schedule_id,
                       (scheduleItem) => html`
                         <scheduler-item-row
                           .hass=${this.hass}
@@ -262,10 +289,47 @@ export class SchedulerCard extends LitElement {
     `;
   }
 
+  private _renderSortMenu(sortBy: string[]) {
+    const activeKey = activeSortKey(sortBy);
+    const renderItem = (value: string, label: string, checked: boolean) => html`
+      <ha-dropdown-item value=${value}>
+        <ha-icon icon="mdi:check" style="${checked ? '' : 'visibility: hidden'}"></ha-icon>
+        ${localize(`ui.panel.overview.sort.${label}`, this.hass)}
+      </ha-dropdown-item>
+    `;
+
+    return html`
+      <ha-dropdown
+        class="sort-menu"
+        @wa-select=${this._sortOptionClick}
+        @wa-after-hide=${(ev: Event) => {
+          ((ev.target as HTMLElement).firstElementChild as HTMLElement).blur();
+        }}
+        placement="bottom-end"
+      >
+        <ha-icon-button slot="trigger" .path=${mdiSort} .label=${localize('ui.panel.overview.sort.header', this.hass)}>
+        </ha-icon-button>
+        ${SORT_KEYS.map((key) => renderItem(key, key.replace(/-/g, '_'), activeKey == key))}
+        <wa-divider></wa-divider>
+        ${renderItem('state', 'disabled_last', sortBy.includes('state'))}
+        ${this._sortPreference ? renderItem('default', 'reset', false) : ''}
+      </ha-dropdown>
+    `;
+  }
+
+  private _sortOptionClick(ev: CustomEvent) {
+    const value: string = ev.detail.item.value;
+    const sortBy = this._sortPreference || resolveSortBy(this._config.sort_by);
+    if (value == 'default') this._sortPreference = undefined;
+    else if (value == 'state') this._sortPreference = toggleSortByState(sortBy);
+    else this._sortPreference = setSortKey(sortBy, value as SortKey);
+    saveSortPreference(this._config, this._sortPreference);
+  }
+
   private async loadSchedules(): Promise<void> {
     fetchItems(this.hass!)
       .then((res) => {
-        this.schedules = sortSchedules(res, this._config, this.hass);
+        this.schedules = res;
       })
       .catch((_e) => {
         this.schedules = [];
@@ -317,17 +381,9 @@ export class SchedulerCard extends LitElement {
           schedules = schedules.filter((e) => e.schedule_id !== ev.schedule_id);
         }
       } else if (!oldSchedule) {
-        //add a new schedule and sort the list
-        schedules = sortSchedules([...schedules, schedule], this._config, this.hass);
-      } else if (
-        oldSchedule.timestamps[oldSchedule.next_entries[0] || 0] == schedule.timestamps[schedule.next_entries[0] || 0]
-      ) {
-        //only overwrite the existing schedule
-        schedules = Object.assign(schedules, { [oldScheduleIdx]: schedule });
+        schedules = [...schedules, schedule];
       } else {
-        //overwrite the existing schedule and sort
-        schedules = Object.assign(schedules, { [oldScheduleIdx]: schedule });
-        schedules = sortSchedules(schedules, this._config, this.hass);
+        schedules[oldScheduleIdx] = schedule;
       }
       this.schedules = [...schedules];
     });
@@ -394,6 +450,20 @@ export class SchedulerCard extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       display: flex;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      margin-left: auto;
+    }
+    .sort-menu {
+      font-size: var(--ha-font-size-m, 14px);
+      line-height: normal;
+      letter-spacing: normal;
+    }
+    .sort-menu ha-icon-button {
+      color: var(--secondary-text-color);
+      margin: -12px 0;
     }
     .card-header ha-switch {
       display: flex;
